@@ -1,0 +1,492 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#080d16">
+<title>HOLLOW RADAR | Global Intelligence</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+:root {
+  --bg:#080d16;
+  --panel:#101927;
+  --panel2:#142033;
+  --border:#243349;
+  --text:#e8eff9;
+  --muted:#8999ad;
+  --blue:#45a5ff;
+  --green:#39d99a;
+  --red:#ff5364;
+  --yellow:#f4bd55;
+}
+
+* {box-sizing:border-box}
+
+body {
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:Arial,sans-serif;
+}
+
+header {
+  background:#0c1421;
+  border-bottom:1px solid var(--border);
+  padding:16px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  flex-wrap:wrap;
+}
+
+.logo {
+  font-size:23px;
+  font-weight:900;
+  letter-spacing:3px;
+}
+
+.logo span {color:var(--blue)}
+
+.subtitle {
+  font-size:10px;
+  color:var(--muted);
+  letter-spacing:2px;
+  margin-top:5px;
+}
+
+.status {
+  color:var(--green);
+  font-size:11px;
+  font-weight:bold;
+}
+
+.container {
+  max-width:1500px;
+  margin:auto;
+  padding:15px;
+}
+
+.section-title {
+  font-size:12px;
+  font-weight:bold;
+  letter-spacing:1.5px;
+  color:#aabbd0;
+  margin-bottom:12px;
+}
+
+.stats {
+  display:grid;
+  grid-template-columns:repeat(2,1fr);
+  gap:10px;
+  margin-bottom:16px;
+}
+
+.stat,.panel {
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:15px;
+  min-width:0;
+}
+
+.stat-label {
+  font-size:10px;
+  color:var(--muted);
+  letter-spacing:1px;
+}
+
+.stat-value {
+  font-size:25px;
+  font-weight:bold;
+  margin-top:9px;
+}
+
+.stat-detail {
+  color:var(--muted);
+  font-size:10px;
+  margin-top:5px;
+}
+
+.blue {color:var(--blue)}
+.green {color:var(--green)}
+.red {color:var(--red)}
+.yellow {color:var(--yellow)}
+
+.grid {
+  display:grid;
+  grid-template-columns:1fr;
+  gap:15px;
+  margin-bottom:16px;
+}
+
+#map {
+  width:100%;
+  height:380px;
+  border-radius:9px;
+  background:#152437;
+}
+
+.map-note {
+  color:var(--yellow);
+  font-size:10px;
+  margin-top:10px;
+}
+
+button,input,select {
+  font:inherit;
+}
+
+input,select {
+  background:#0b1421;
+  border:1px solid var(--border);
+  color:var(--text);
+  padding:11px;
+  border-radius:7px;
+  width:100%;
+  outline:none;
+}
+
+input:focus,select:focus {
+  border-color:var(--blue);
+}
+
+button {
+  background:var(--blue);
+  color:#06101c;
+  border:0;
+  border-radius:7px;
+  padding:10px 13px;
+  font-weight:bold;
+  cursor:pointer;
+}
+
+.feed {
+  background:#0b1421;
+  border:1px solid var(--border);
+  padding:12px;
+  border-radius:9px;
+  margin-bottom:9px;
+}
+
+.feed-top {
+  display:flex;
+  justify-content:space-between;
+  gap:8px;
+  font-weight:bold;
+  font-size:12px;
+}
+
+.feed-desc {
+  color:var(--muted);
+  font-size:11px;
+  margin-top:7px;
+  line-height:1.5;
+}
+
+.tag {
+  font-size:9px;
+  padding:4px 7px;
+  border-radius:4px;
+  background:#25344a;
+  color:#b9d7ff;
+}
+
+.incident {
+  border-left:3px solid var(--yellow);
+}
+
+.incident.high {border-left-color:var(--red)}
+.incident.info {border-left-color:var(--blue)}
+
+.empty {
+  color:var(--muted);
+  font-size:12px;
+  padding:20px 5px;
+  text-align:center;
+}
+
+.footer {
+  text-align:center;
+  color:var(--muted);
+  font-size:10px;
+  padding:25px 10px;
+  line-height:1.8;
+}
+
+hr {
+  border:0;
+  border-top:1px solid var(--border);
+  margin:13px 0;
+}
+
+@media(min-width:850px) {
+  .stats {grid-template-columns:repeat(4,1fr)}
+  .grid {grid-template-columns:1.5fr 1fr}
+  #map {height:490px}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div>
+    <div class="logo">HOLLOW <span>RADAR</span></div>
+    <div class="subtitle">GLOBAL RADIO & EMERGENCY INTELLIGENCE</div>
+  </div>
+  <div>
+    <div class="status">● DASHBOARD ONLINE</div>
+    <div id="clock" style="font-size:11px;color:#8999ad;margin-top:7px">
+      Loading clock...
+    </div>
+  </div>
+</header>
+
+<main class="container">
+
+  <div class="section-title">GLOBAL OVERVIEW</div>
+
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-label">MONITORED FEEDS</div>
+      <div class="stat-value blue" id="feedCount">0</div>
+      <div class="stat-detail">Connected scanner sources</div>
+    </div>
+
+    <div class="stat">
+      <div class="stat-label">ACTIVE INCIDENTS</div>
+      <div class="stat-value red" id="incidentCount">0</div>
+      <div class="stat-detail">Verified live incidents</div>
+    </div>
+
+    <div class="stat">
+      <div class="stat-label">NEWS REPORTS</div>
+      <div class="stat-value yellow" id="newsCount">0</div>
+      <div class="stat-detail">Related reports collected</div>
+    </div>
+
+    <div class="stat">
+      <div class="stat-label">SYSTEM STATUS</div>
+      <div class="stat-value green" style="font-size:17px">READY</div>
+      <div class="stat-detail">Dashboard interface operational</div>
+    </div>
+  </div>
+
+  <div class="grid">
+
+    <section class="panel">
+      <div class="section-title">🌍 GLOBAL INCIDENT MAP</div>
+      <div id="map"></div>
+      <div class="map-note">
+        DEMONSTRATION MAP · Markers are sample locations, not actual incidents.
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="section-title">📡 RADIO SCANNER NETWORK</div>
+
+      <input id="feedSearch" placeholder="Search scanner feeds..."
+      oninput="filterFeeds()">
+
+      <div style="margin-top:13px" id="scannerList">
+        <div class="empty">
+          No radio feeds connected yet.<br><br>
+          Scanner integration will be configured in a later stage.
+        </div>
+      </div>
+
+      <hr>
+
+      <div class="section-title">SCANNER NETWORK STATUS</div>
+      <div class="feed">
+        <div class="feed-top">
+          <span>Audio monitoring</span>
+          <span class="yellow">NOT CONNECTED</span>
+        </div>
+        <div class="feed-desc">
+          Waiting for authorized public scanner feed sources.
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="grid">
+
+    <section class="panel">
+      <div class="section-title">🚨 INCIDENT INTELLIGENCE</div>
+
+      <input id="incidentSearch"
+      placeholder="Search incidents..."
+      oninput="filterIncidents()">
+
+      <div style="margin-top:13px" id="incidentList">
+        <div class="empty">
+          No verified live incidents available.<br>
+          Incident detection is awaiting backend integration.
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="section-title">📰 RELATED NEWS INTELLIGENCE</div>
+
+      <div id="newsList">
+        <div class="empty">
+          No live news sources connected yet.<br><br>
+          News gathering will be added in a later stage.
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="grid">
+
+    <section class="panel">
+      <div class="section-title">🌦️ GLOBAL WEATHER</div>
+
+      <div class="feed">
+        <div class="feed-top">
+          <span>Weather data connection</span>
+          <span class="yellow">NOT CONNECTED</span>
+        </div>
+        <div class="feed-desc">
+          Weather alerts, severe storms, tornado warnings,
+          hurricanes and other hazards will appear here
+          after weather API integration.
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="section-title">⚙️ SYSTEM INFORMATION</div>
+      <div class="feed">
+        <div class="feed-desc">
+          Website: HOLLOW RADAR<br><br>
+          Version: 1.0.0<br><br>
+          Hosting: GitHub Pages<br><br>
+          Monitoring: Awaiting backend<br><br>
+          Map: OpenStreetMap / Leaflet<br><br>
+          Data mode: Demonstration
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+</main>
+
+<footer class="footer">
+  HOLLOW RADAR © 2026<br>
+  GLOBAL RADIO & EMERGENCY INTELLIGENCE<br><br>
+  Information is not an official emergency dispatch service.
+  Always follow instructions from local authorities.
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+// AUTOMATIC CLOCK
+
+function updateClock() {
+  document.getElementById("clock").textContent =
+    new Date().toLocaleString();
+}
+
+updateClock();
+setInterval(updateClock,1000);
+
+
+// INTERACTIVE WORLD MAP
+
+const map = L.map("map", {
+  worldCopyJump:true
+}).setView([20,0],2);
+
+L.tileLayer(
+  "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+  {
+    attribution:'&copy; OpenStreetMap contributors',
+    maxZoom:18
+  }
+).addTo(map);
+
+
+// SAMPLE MARKERS - NOT REAL INCIDENTS
+
+const sampleLocations = [
+  {
+    name:"Sample location: Dayton",
+    lat:39.7589,
+    lng:-84.1916
+  },
+  {
+    name:"Sample location: London",
+    lat:51.5072,
+    lng:-0.1276
+  },
+  {
+    name:"Sample location: Tokyo",
+    lat:35.6762,
+    lng:139.6503
+  },
+  {
+    name:"Sample location: Sydney",
+    lat:-33.8688,
+    lng:151.2093
+  }
+];
+
+sampleLocations.forEach(location => {
+  L.marker([location.lat,location.lng])
+    .addTo(map)
+    .bindPopup(
+      "<b>"+location.name+"</b><br>Demonstration marker only."
+    );
+});
+
+
+// SEARCH FUNCTIONS
+
+function filterFeeds() {
+  const query =
+    document.getElementById("feedSearch").value.toLowerCase();
+
+  document.querySelectorAll("#scannerList .feed")
+    .forEach(item => {
+      item.style.display =
+        item.textContent.toLowerCase().includes(query)
+        ? "block" : "none";
+    });
+}
+
+function filterIncidents() {
+  const query =
+    document.getElementById("incidentSearch").value.toLowerCase();
+
+  document.querySelectorAll("#incidentList .feed")
+    .forEach(item => {
+      item.style.display =
+        item.textContent.toLowerCase().includes(query)
+        ? "block" : "none";
+    });
+}
+
+
+// INITIAL DASHBOARD COUNTS
+
+document.getElementById("feedCount").textContent = "0";
+document.getElementById("incidentCount").textContent = "0";
+document.getElementById("newsCount").textContent = "0";
+
+</script>
+
+</body>
+  </html>
+  
