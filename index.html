@@ -770,7 +770,320 @@ setInterval(fetchNWSAlerts, 5 * 60 * 1000);
 
 // Refresh global news every 10 minutes
 setInterval(fetchGlobalNews, 10 * 60 * 1000);
-  
+
+ 
+// ==========================================
+// HOLLOW RADAR - WORLDWIDE RADIO DIRECTORY
+// ==========================================
+
+const scannerContainer = document.getElementById("scannerList");
+
+// Directory controls
+const directoryControls = document.createElement("div");
+
+directoryControls.innerHTML = `
+  <div style="margin:12px 0">
+    <label style="font-size:11px;color:#8999ad">
+      COUNTRY / REGION
+    </label>
+    <select id="radioCountry" style="margin-top:6px">
+      <option value="">Worldwide</option>
+    </select>
+  </div>
+
+  <div style="margin:12px 0">
+    <label style="font-size:11px;color:#8999ad">
+      STREAM CATEGORY
+    </label>
+    <select id="radioCategory" style="margin-top:6px">
+      <option value="scanner">Scanner</option>
+      <option value="police">Police</option>
+      <option value="fire">Fire</option>
+      <option value="emergency">Emergency</option>
+      <option value="aviation">Aviation</option>
+      <option value="weather">Weather</option>
+      <option value="news">News</option>
+      <option value="">All radio stations</option>
+    </select>
+  </div>
+
+  <button id="radioSearchButton" style="width:100%">
+    SEARCH DIRECTORY
+  </button>
+
+  <div id="radioDirectoryStatus"
+       style="font-size:10px;color:#8999ad;margin:12px 0">
+    Preparing directory...
+  </div>
+`;
+
+scannerContainer.parentElement.insertBefore(
+  directoryControls,
+  scannerContainer
+);
+
+const radioCountry = document.getElementById("radioCountry");
+const radioCategory = document.getElementById("radioCategory");
+const radioStatus = document.getElementById("radioDirectoryStatus");
+
+let radioStations = [];
+let currentAudio = null;
+
+// Radio Browser API server
+const RADIO_API =
+  "https://de1.api.radio-browser.info/json";
+
+// ==========================================
+// LOAD AVAILABLE COUNTRIES
+// ==========================================
+
+async function loadRadioCountries() {
+  try {
+    const response = await fetch(
+      RADIO_API + "/countries?order=stationcount&reverse=true"
+    );
+
+    if (!response.ok) throw new Error("Country lookup failed");
+
+    const countries = await response.json();
+
+    countries.forEach(country => {
+      if (!country.name) return;
+
+      const option = document.createElement("option");
+      option.value = country.name;
+      option.textContent =
+        country.name + " (" + country.stationcount + ")";
+
+      radioCountry.appendChild(option);
+    });
+
+    radioStatus.textContent =
+      "Worldwide directory ready. Select a category and search.";
+
+  } catch (error) {
+    radioStatus.textContent =
+      "Country list unavailable. You can still search worldwide.";
+  }
+}
+
+// ==========================================
+// SEARCH RADIO DIRECTORY
+// ==========================================
+
+async function searchRadioDirectory() {
+
+  const searchButton =
+    document.getElementById("radioSearchButton");
+
+  searchButton.disabled = true;
+  searchButton.textContent = "SEARCHING...";
+
+  radioStatus.textContent = "Retrieving directory listings...";
+
+  scannerContainer.replaceChildren();
+
+  const params = new URLSearchParams();
+
+  const country = radioCountry.value;
+  const category = radioCategory.value;
+  const searchText =
+    document.getElementById("feedSearch").value.trim();
+
+  if (country) params.set("country", country);
+  if (category) params.set("tag", category);
+  if (searchText) params.set("name", searchText);
+
+  params.set("limit", "50");
+  params.set("hidebroken", "true");
+  params.set("order", "votes");
+  params.set("reverse", "true");
+
+  try {
+    const response = await fetch(
+      RADIO_API + "/stations/search?" + params.toString()
+    );
+
+    if (!response.ok) throw new Error("Directory request failed");
+
+    const stations = await response.json();
+
+    radioStations = stations;
+
+    document.getElementById("feedCount").textContent =
+      stations.length;
+
+    if (stations.length === 0) {
+      scannerContainer.append(
+        createCard(
+          "No matching stations",
+          "Try another country or category.",
+          "NO RESULTS",
+          ""
+        )
+      );
+
+      radioStatus.textContent = "No results found.";
+      return;
+    }
+
+    stations.forEach(station => {
+
+      const card = document.createElement("div");
+      card.className = "feed";
+
+      const title = document.createElement("div");
+      title.className = "feed-top";
+
+      const name = document.createElement("span");
+      name.textContent = station.name || "Unnamed station";
+
+      const badge = document.createElement("span");
+      badge.className = "tag";
+      badge.textContent =
+        station.lastcheckok === 1 ? "LISTED ONLINE" : "UNVERIFIED";
+
+      title.append(name, badge);
+
+      const details = document.createElement("div");
+      details.className = "feed-desc";
+
+      details.textContent =
+        "Country: " + (station.country || "Unknown") +
+        "\nCategory tags: " + (station.tags || "None") +
+        "\nFormat: " + (station.codec || "Unknown") +
+        "\nBitrate: " + (station.bitrate || "Unknown") + " kbps";
+
+      card.append(title, details);
+
+      // Provider homepage
+      if (station.homepage) {
+        try {
+          const homepage = new URL(station.homepage);
+
+          if (homepage.protocol === "https:") {
+            const link = document.createElement("a");
+
+            link.href = homepage.href;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = "Visit station website →";
+            link.style.cssText =
+              "display:inline-block;margin:10px 0;color:#45a5ff;font-size:11px";
+
+            card.append(link);
+          }
+        } catch (error) {}
+      }
+
+      // Only expose HTTPS audio streams
+      let streamURL = "";
+
+      try {
+        const parsedURL = new URL(station.url_resolved || "");
+
+        if (parsedURL.protocol === "https:") {
+          streamURL = parsedURL.href;
+        }
+      } catch (error) {}
+
+      if (streamURL) {
+
+        const player = document.createElement("audio");
+
+        player.controls = true;
+        player.preload = "none";
+        player.src = streamURL;
+        player.style.width = "100%";
+        player.style.marginTop = "9px";
+
+        player.addEventListener("play", () => {
+          if (currentAudio && currentAudio !== player) {
+            currentAudio.pause();
+          }
+
+          currentAudio = player;
+        });
+
+        card.append(player);
+
+      } else {
+        const warning = document.createElement("div");
+
+        warning.className = "feed-desc";
+        warning.style.color = "#f4bd55";
+
+        warning.textContent =
+          "No HTTPS playback link available. Visit the provider website.";
+
+        card.append(warning);
+      }
+
+      const classification = document.createElement("div");
+
+      classification.className = "feed-desc";
+      classification.style.color = "#f4bd55";
+
+      classification.textContent =
+        "Directory listing only. Emergency scanner status and usage permissions are not verified.";
+
+      card.append(classification);
+
+      scannerContainer.append(card);
+    });
+
+    radioStatus.textContent =
+      "Showing " + stations.length +
+      " directory results. Listings may not be emergency scanners.";
+
+  } catch (error) {
+
+    radioStatus.textContent =
+      "Directory connection failed. Please try again.";
+
+    scannerContainer.append(
+      createCard(
+        "Directory unavailable",
+        "Check your internet connection and try again.",
+        "OFFLINE",
+        ""
+      )
+    );
+
+  } finally {
+
+    searchButton.disabled = false;
+    searchButton.textContent = "SEARCH DIRECTORY";
+
+  }
+}
+
+// ==========================================
+// DIRECTORY SEARCH CONTROLS
+// ==========================================
+
+document.getElementById("radioSearchButton")
+  .addEventListener("click", searchRadioDirectory);
+
+document.getElementById("feedSearch")
+  .addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+      searchRadioDirectory();
+    }
+  });
+
+// Update dashboard label to avoid implying
+// directory listings are monitored feeds.
+document.querySelectorAll(".stat-label").forEach(label => {
+  if (label.textContent.includes("MONITORED FEEDS")) {
+    label.textContent = "DIRECTORY RESULTS";
+  }
+});
+
+// Initialize directory
+loadRadioCountries();
+searchRadioDirectory();
+
 
 </script>
 
