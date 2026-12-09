@@ -1085,6 +1085,286 @@ loadRadioCountries();
 searchRadioDirectory();
 
 
+// ==========================================
+// HOLLOW RADAR — EMERGENCY INTELLIGENCE
+// ==========================================
+
+(() => {
+  if (window.hollowEmergencyStarted) return;
+  window.hollowEmergencyStarted = true;
+
+  const endpoint = "https://api.gdeltproject.org/api/v2/doc/doc";
+
+  const panel = document.createElement("section");
+  panel.id = "emergencyIntelligence";
+  panel.style.cssText = `
+    background:#101010;
+    border:1px solid #292929;
+    border-radius:14px;
+    padding:18px;
+    margin:20px 0;
+    color:#eee;
+  `;
+
+  panel.innerHTML = `
+    <h2 style="margin-top:0;letter-spacing:2px">
+      ⚠ EMERGENCY INTELLIGENCE
+    </h2>
+    <p style="color:#aaa;font-size:13px">
+      Global emergency-related news detection.
+      Reports are unverified and are not emergency dispatches.
+    </p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <button id="emergencyRefresh"
+        style="background:#252525;color:white;border:1px solid #555;
+        padding:10px 15px;border-radius:8px">
+        REFRESH REPORTS
+      </button>
+      <span id="emergencyStatus" style="color:#aaa;font-size:12px">
+        Connecting...
+      </span>
+    </div>
+    <div id="emergencyCounts"
+      style="display:flex;gap:8px;flex-wrap:wrap;margin:16px 0">
+    </div>
+    <div id="emergencyReports"></div>
+  `;
+
+  const footer = document.querySelector("footer");
+  if (footer) {
+    footer.parentElement.insertBefore(panel, footer);
+  } else {
+    document.body.appendChild(panel);
+  }
+
+  const categories = [
+    {
+      name: "Severe Weather",
+      icon: "🌪️",
+      pattern: /\b(tornado|hurricane|typhoon|severe storm|thunderstorm|hailstorm|blizzard)\b/i
+    },
+    {
+      name: "Flooding",
+      icon: "🌊",
+      pattern: /\b(flood|flash flood|flooding|storm surge|dam failure)\b/i
+    },
+    {
+      name: "Wildfire",
+      icon: "🔥",
+      pattern: /\b(wildfire|wild fire|forest fire|brush fire|bushfire)\b/i
+    },
+    {
+      name: "Earthquake",
+      icon: "🌎",
+      pattern: /\b(earthquake|seismic|aftershock|tsunami)\b/i
+    },
+    {
+      name: "Volcano",
+      icon: "🌋",
+      pattern: /\b(volcano|volcanic eruption|lava flow)\b/i
+    },
+    {
+      name: "Public Safety",
+      icon: "🚨",
+      pattern: /\b(evacuation|explosion|building collapse|hazmat|chemical leak|mass shooting|hostage)\b/i
+    },
+    {
+      name: "Transportation",
+      icon: "🚆",
+      pattern: /\b(train derailment|plane crash|aircraft crash|major traffic accident|ship collision)\b/i
+    }
+  ];
+
+  function classifyReport(title) {
+    return categories.find(category =>
+      category.pattern.test(title)
+    ) || {
+      name: "Other Emergency News",
+      icon: "⚠️"
+    };
+  }
+
+  function makeElement(tag, text, style) {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    if (style) element.style.cssText = style;
+    return element;
+  }
+
+  function formatDate(value) {
+    if (!value) return "Date unavailable";
+
+    const match = value.match(
+      /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/
+    );
+
+    if (!match) return value;
+
+    return new Date(Date.UTC(
+      Number(match[1]),
+      Number(match[2]) - 1,
+      Number(match[3]),
+      Number(match[4]),
+      Number(match[5]),
+      Number(match[6])
+    )).toLocaleString();
+  }
+
+  async function loadEmergencyReports() {
+    const status = document.getElementById("emergencyStatus");
+    const results = document.getElementById("emergencyReports");
+    const counts = document.getElementById("emergencyCounts");
+
+    status.textContent = "Searching global news...";
+    results.replaceChildren();
+    counts.replaceChildren();
+
+    const query =
+      '(wildfire OR earthquake OR tornado OR hurricane OR flood OR ' +
+      'explosion OR evacuation OR tsunami OR "train derailment" OR ' +
+      '"plane crash" OR "severe storm" OR "chemical leak")';
+
+    const params = new URLSearchParams({
+      query,
+      mode: "ArtList",
+      format: "json",
+      maxrecords: "50",
+      sort: "DateDesc"
+    });
+
+    try {
+      const response = await fetch(
+        endpoint + "?" + params.toString()
+      );
+
+      if (!response.ok) {
+        throw new Error("News service returned HTTP " + response.status);
+      }
+
+      const data = await response.json();
+      const articles = data.articles || [];
+
+      const seen = new Set();
+      const reports = articles.filter(article => {
+        const key = article.url || article.title;
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+
+      const totals = {};
+
+      reports.forEach(article => {
+        const category = classifyReport(article.title || "");
+        totals[category.name] = (totals[category.name] || 0) + 1;
+      });
+
+      Object.entries(totals).forEach(([name, total]) => {
+        counts.appendChild(makeElement(
+          "span",
+          name + ": " + total,
+          "background:#202020;border:1px solid #383838;" +
+          "padding:7px 10px;border-radius:8px;font-size:12px"
+        ));
+      });
+
+      if (!reports.length) {
+        results.appendChild(makeElement(
+          "p",
+          "No matching reports were returned. Try refreshing later.",
+          "color:#aaa"
+        ));
+      }
+
+      reports.forEach(article => {
+        const category = classifyReport(article.title || "");
+
+        const card = document.createElement("article");
+        card.style.cssText =
+          "background:#191919;border:1px solid #303030;" +
+          "border-radius:10px;padding:13px;margin:12px 0";
+
+        const heading = makeElement(
+          "h3",
+          category.icon + " " + category.name,
+          "font-size:14px;margin:0 0 9px;color:#ddd"
+        );
+
+        const title = makeElement(
+          "p",
+          article.title || "Untitled report",
+          "font-weight:bold;font-size:14px;line-height:1.5"
+        );
+
+        const source = makeElement(
+          "p",
+          "Publisher: " + (article.domain || "Unknown") +
+          " | Publisher country: " +
+          (article.sourcecountry || "Unknown"),
+          "font-size:11px;color:#aaa"
+        );
+
+        const date = makeElement(
+          "p",
+          "Seen by GDELT: " + formatDate(article.seendate),
+          "font-size:11px;color:#999"
+        );
+
+        const warning = makeElement(
+          "p",
+          "UNVERIFIED NEWS — Event location and emergency status " +
+          "have not been independently confirmed.",
+          "font-size:11px;color:#e5b86b"
+        );
+
+        card.append(heading, title, source, date, warning);
+
+        if (article.url) {
+          try {
+            const linkUrl = new URL(article.url);
+
+            if (["https:", "http:"].includes(linkUrl.protocol)) {
+              const link = document.createElement("a");
+              link.href = linkUrl.href;
+              link.target = "_blank";
+              link.rel = "noopener noreferrer";
+              link.textContent = "OPEN ORIGINAL REPORT ↗";
+              link.style.cssText =
+                "color:#9ecbff;font-size:12px";
+              card.appendChild(link);
+            }
+          } catch (_) {}
+        }
+
+        results.appendChild(card);
+      });
+
+      status.textContent =
+        reports.length + " reports found | Updated " +
+        new Date().toLocaleTimeString();
+
+    } catch (error) {
+      console.error("HOLLOW RADAR intelligence error:", error);
+      status.textContent = "Unable to retrieve reports. Try again later.";
+
+      results.appendChild(makeElement(
+        "p",
+        "The global news service could not be reached. " +
+        "Your existing weather alerts and radio directory remain separate.",
+        "color:#e5b86b"
+      ));
+    }
+  }
+
+  document.getElementById("emergencyRefresh")
+    .addEventListener("click", loadEmergencyReports);
+
+  loadEmergencyReports();
+  setInterval(loadEmergencyReports, 10 * 60 * 1000);
+
+})();
+    
+
 </script>
 
 </body>
