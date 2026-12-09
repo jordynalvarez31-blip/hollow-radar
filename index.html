@@ -1184,6 +1184,67 @@ searchRadioDirectory();
     };
   }
 
+  
+// ==========================================
+// INCIDENT LOCATION LOOKUP
+// ==========================================
+
+const locationCache = new Map();
+
+async function findIncidentLocation(article) {
+  const text = [
+    article.title || "",
+    article.domain || ""
+  ].join(" ");
+
+  // Look for a city or region in the headline.
+  const match = text.match(
+    /\b(?:in|near|at|around|outside|nearby)\s+([A-Z][a-zA-Z.'-]+(?:\s+[A-Z][a-zA-Z.'-]+){0,3})(?:,?\s+(?:Ohio|Texas|California|Florida|New York|United States|UK|Canada|Australia|Japan))?/i
+  );
+
+  if (!match) return null;
+
+  const place = match[1].trim();
+
+  if (locationCache.has(place)) {
+    return locationCache.get(place);
+  }
+
+  try {
+    const params = new URLSearchParams({
+      q: place,
+      format: "jsonv2",
+      limit: "1"
+    });
+
+    const response = await fetch(
+      "https://nominatim.openstreetmap.org/search?" +
+      params.toString()
+    );
+
+    if (!response.ok) return null;
+
+    const results = await response.json();
+
+    if (!results.length) return null;
+
+    const location = {
+      name: place,
+      lat: Number(results[0].lat),
+      lon: Number(results[0].lon),
+      precision: "Approximate place-name match"
+    };
+
+    locationCache.set(place, location);
+    return location;
+
+  } catch (error) {
+    console.warn("Location lookup failed:", error);
+    return null;
+  }
+}
+  
+
   function makeElement(tag, text, style) {
     const element = document.createElement(tag);
     element.textContent = text;
@@ -1254,6 +1315,8 @@ searchRadioDirectory();
 
       const totals = {};
 
+      let locationLookupsThisRefresh = 0;
+      
       reports.forEach(article => {
         const category = classifyReport(article.title || "");
         totals[category.name] = (totals[category.name] || 0) + 1;
@@ -1337,6 +1400,39 @@ searchRadioDirectory();
         }
 
         results.appendChild(card);
+
+        
+        // Find and map a possible location from the headline.
+        if (locationLookupsThisRefresh >= 1) return;
+locationLookupsThisRefresh++;
+
+findIncidentLocation(article).then(location => {
+          if (!location) return;
+
+          // Avoid duplicate markers for the same article.
+          if (!window.hollowIncidentMarkers) {
+            window.hollowIncidentMarkers = new Set();
+          }
+
+          const articleKey = article.url || article.title;
+          if (window.hollowIncidentMarkers.has(articleKey)) return;
+
+          window.hollowIncidentMarkers.add(articleKey);
+
+          const marker = L.marker([
+            location.lat,
+            location.lon
+          ]).addTo(map);
+
+          marker.bindPopup(`
+            <strong>${category.icon} ${category.name}</strong><br>
+            <b>Possible location:</b> ${location.name}<br>
+            <b>Location accuracy:</b> Approximate place-name match<br>
+            <b>Status:</b> Unverified news report
+          `);
+
+        });
+        
       });
 
       status.textContent =
